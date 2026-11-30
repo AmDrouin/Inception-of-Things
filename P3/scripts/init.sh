@@ -41,7 +41,7 @@ echo "----------------Port Mapping argocd----------------"
 kubectl patch svc argocd-server -n argocd -p '{"spec":{"type":"NodePort","ports":[{"name":"https","port":443,"targetPort":8080,"nodePort":30080}]}}'
 
 echo "----------------Deployment argocd----------------"
-kubectl apply -f ./confs/argocd-app.yaml -n argocd 
+kubectl apply -f ../confs/argocd-app.yaml -n argocd 
 
 echo "----------------Get argocd admin password----------------"
 kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d; echo
