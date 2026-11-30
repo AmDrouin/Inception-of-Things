@@ -20,16 +20,20 @@ sudo mv kubectl /usr/local/bin/
 echo "----------------Installation k3d------------"
 curl -s https://raw.githubusercontent.com/k3d-io/k3d/main/install.sh | bash
 
+
+
+
 echo "----------------Creation cluster, namespaces et ArgoCD---------"
 sudo -u "$USER" bash << 'EOF'
 set -e
 
 echo "----------------Creation cluster----------------"
-k3d cluster create adrouinC -a 1 -p "8080:30080@server:0" -p "8888:30888@server:0"
+k3d cluster create adrouinC -a 1 -p "8080:30080@server:0" -p "8888:30888@server:0" -p "80:80@loadbalancer"
 
 echo "----------------Creation namespace----------------"
 kubectl create namespace argocd
 kubectl create namespace dev
+kubectl create namespace gitlab
 
 echo "----------------Installation argoCD----------------"
 kubectl apply --server-side --namespace argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
@@ -39,6 +43,15 @@ kubectl rollout status deployment/argocd-server -n argocd --timeout=600s
 
 echo "----------------Port Mapping argocd----------------"
 kubectl patch svc argocd-server -n argocd -p '{"spec":{"type":"NodePort","ports":[{"name":"https","port":443,"targetPort":8080,"nodePort":30080}]}}'
+
+echo "----------------Installation GitLab----------------"
+kubectl create secret generic gitlab-root-pw -n gitlab --from-literal=password='adrouinPWD'
+kubectl apply -f ../confs/gitlab.yaml
+until curl -sf http://gitlab.127.0.0.1.nip.io/users/sign_in > /dev/null; do
+    sleep 10
+done
+
+
 
 echo "----------------Deployment argocd----------------"
 kubectl apply -f ../confs/argocd-app.yaml -n argocd 
