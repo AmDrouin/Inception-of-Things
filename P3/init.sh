@@ -35,7 +35,7 @@ echo "----------------Installation argoCD----------------"
 kubectl apply --server-side --namespace argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
 
 echo "----------------Attente du demarrage d'ArgoCD----------------"
-kubectl rollout status deployment/argocd-server -n argocd --timeout=180s
+kubectl rollout status deployment/argocd-server -n argocd --timeout=600s
 
 echo "----------------Port Mapping argocd----------------"
 kubectl patch svc argocd-server -n argocd -p '{"spec":{"type":"NodePort","ports":[{"name":"https","port":443,"targetPort":8080,"nodePort":30080}]}}'
