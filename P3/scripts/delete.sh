@@ -1,33 +1,37 @@
 #!/bin/bash
-set +e
 
-run_step() {
-    local label="$1"
-    shift
-    echo "----------------${label}----------------"
-    if ! "$@"; then
-        echo "[WARN] Échec sur : ${label} — passage à la suite." >&2
-    fi
-}
+TARGET_USER="${SUDO_USER:-$USER}"
+TARGET_HOME=$(getent passwd "$TARGET_USER" | cut -d: -f6)
+TARGET_HOME="${TARGET_HOME:-$HOME}"
 
-run_step "Suppression deployment & ressources ArgoCD" \
-    bash -c 'kubectl delete -f ./confs/argocd-app.yaml -n argocd --ignore-not-found=true >/dev/null 2>&1 && kubectl delete --server-side --namespace argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml --ignore-not-found=true >/dev/null 2>&1'
+echo "----------------Arret des services Docker------------"
+sudo systemctl stop docker.service docker.socket 2>/dev/null || true
+sudo systemctl disable docker.service docker.socket 2>/dev/null || true
+sudo pkill -f dockerd 2>/dev/null || true
+sudo pkill -f containerd 2>/dev/null || true
 
-run_step "Suppression namespaces" \
-    bash -c 'kubectl delete namespace dev argocd --ignore-not-found=true >/dev/null 2>&1'
+echo "----------------Suppression des clusters k3d------------"
+if command -v k3d >/dev/null 2>&1; then
+    KUBECONFIG="$TARGET_HOME/.kube/config" k3d cluster delete adrouinC 2>/dev/null || true
+    KUBECONFIG="$TARGET_HOME/.kube/config" k3d cluster delete --all 2>/dev/null || true
+fi
 
-run_step "Suppression cluster k3d" \
-    k3d cluster delete adrouinC
+echo "----------------Suppression des donnees et caches Docker / k3d / Helm------------"
+sudo rm -rf /var/lib/docker /var/lib/containerd /etc/docker
+rm -rf "$TARGET_HOME/.kube" "$TARGET_HOME/.docker" "$TARGET_HOME/.cache/k3d" "$TARGET_HOME/.config/k3d" \
+       "$TARGET_HOME/.cache/helm" "$TARGET_HOME/.config/helm" "$TARGET_HOME/.local/share/helm"
+sudo rm -rf /root/.kube /root/.docker /root/.cache/helm /root/.config/helm /root/.local/share/helm
+sudo pacman -Rns --noconfirm docker
+sudo rm -rf /var/lib/docker /var/lib/containerd /etc/docker /run/docker.sock /run/docker
 
-run_step "Désinstallation k3d" \
-    sudo rm -f /usr/local/bin/k3d
+echo "----------------Suppression des binaires et paquets------------"
+sudo rm -f /usr/local/bin/kubectl /usr/local/bin/k3d
+sudo pacman -Rns --noconfirm docker helm git 2>/dev/null || true
+sudo pacman -Scc --noconfirm 2>/dev/null || true
 
-run_step "Désinstallation kubectl" \
-    sudo rm -f /usr/local/bin/kubectl
-    sudo pacman -Rns --noconfirm kubectl
+echo "----------------Retrait du groupe docker------------"
+if id -nG "$TARGET_USER" 2>/dev/null | grep -qw "docker"; then
+    sudo gpasswd -d "$TARGET_USER" docker 2>/dev/null || true
+fi
 
-run_step "Arrêt Docker et retrait du groupe user" \
-    bash -c 'sudo systemctl disable --now docker.service docker.socket >/dev/null 2>&1; sudo gpasswd -d "$USER" docker >/dev/null 2>&1'
-
-run_step "Désinstallation Docker" \
-    sudo pacman -Rns --noconfirm docker
+echo "----------------Nettoyage termine----------------"
