@@ -1,7 +1,8 @@
 #!/bin/bash
+sudo apt-get update
 
 echo "----------------Installation Docker------------"
-sudo pacman -S --needed --noconfirm docker
+sudo apt-get install -y docker 
 
 echo "----------------Lancement Docker et add user group------------"
 sudo systemctl reset-failed docker.service 2>/dev/null || true
