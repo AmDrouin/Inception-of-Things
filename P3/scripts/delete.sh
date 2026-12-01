@@ -1,37 +1,48 @@
 #!/bin/bash
 
-TARGET_USER="${SUDO_USER:-$USER}"
-TARGET_HOME=$(getent passwd "$TARGET_USER" | cut -d: -f6)
-TARGET_HOME="${TARGET_HOME:-$HOME}"
+echo "----------------Installation Docker------------"
+sudo pacman -S --needed --noconfirm docker
 
-echo "----------------Arret des services Docker------------"
-sudo systemctl stop docker.service docker.socket 2>/dev/null || true
-sudo systemctl disable docker.service docker.socket 2>/dev/null || true
-sudo pkill -f dockerd 2>/dev/null || true
-sudo pkill -f containerd 2>/dev/null || true
+echo "----------------Lancement Docker et add user group------------"
+sudo systemctl reset-failed docker.service 2>/dev/null || true
+sudo systemctl enable --now docker.socket docker.service
+until sudo docker info >/dev/null 2>&1; do
+    sleep 1
+done
+sudo usermod -aG docker "$USER"
 
-echo "----------------Suppression des clusters k3d------------"
-if command -v k3d >/dev/null 2>&1; then
-    KUBECONFIG="$TARGET_HOME/.kube/config" k3d cluster delete adrouinC 2>/dev/null || true
-    KUBECONFIG="$TARGET_HOME/.kube/config" k3d cluster delete --all 2>/dev/null || true
-fi
+echo "----------------Installation kubectl------------"
+curl -LO "https://dl.k8s.io/release/$(curl -Ls https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+chmod +x kubectl
+mkdir -p /usr/local/bin
+sudo mv kubectl /usr/local/bin/
 
-echo "----------------Suppression des donnees et caches Docker / k3d / Helm------------"
-sudo rm -rf /var/lib/docker /var/lib/containerd /etc/docker
-rm -rf "$TARGET_HOME/.kube" "$TARGET_HOME/.docker" "$TARGET_HOME/.cache/k3d" "$TARGET_HOME/.config/k3d" \
-       "$TARGET_HOME/.cache/helm" "$TARGET_HOME/.config/helm" "$TARGET_HOME/.local/share/helm"
-sudo rm -rf /root/.kube /root/.docker /root/.cache/helm /root/.config/helm /root/.local/share/helm
-sudo pacman -Rns --noconfirm docker
-sudo rm -rf /var/lib/docker /var/lib/containerd /etc/docker /run/docker.sock /run/docker
+echo "----------------Installation k3d------------"
+curl -s https://raw.githubusercontent.com/k3d-io/k3d/main/install.sh | bash
 
-echo "----------------Suppression des binaires et paquets------------"
-sudo rm -f /usr/local/bin/kubectl /usr/local/bin/k3d
-sudo pacman -Rns --noconfirm docker helm git 2>/dev/null || true
-sudo pacman -Scc --noconfirm 2>/dev/null || true
+echo "----------------Creation cluster, namespaces et ArgoCD---------"
+sudo -u "$USER" bash << 'EOF'
+set -e
 
-echo "----------------Retrait du groupe docker------------"
-if id -nG "$TARGET_USER" 2>/dev/null | grep -qw "docker"; then
-    sudo gpasswd -d "$TARGET_USER" docker 2>/dev/null || true
-fi
+echo "----------------Creation cluster----------------"
+k3d cluster create adrouinC -a 1 -p "8080:30080@server:0" -p "8888:30888@server:0"
 
-echo "----------------Nettoyage termine----------------"
+echo "----------------Creation namespace----------------"
+kubectl create namespace argocd
+kubectl create namespace dev
+
+echo "----------------Installation argoCD----------------"
+kubectl apply --server-side --namespace argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+
+echo "----------------Attente du demarrage d'ArgoCD----------------"
+kubectl rollout status deployment/argocd-server -n argocd --timeout=600s
+
+echo "----------------Port Mapping argocd----------------"
+kubectl patch svc argocd-server -n argocd -p '{"spec":{"type":"NodePort","ports":[{"name":"https","port":443,"targetPort":8080,"nodePort":30080}]}}'
+
+echo "----------------Deployment argocd----------------"
+kubectl apply -f ./confs/argocd-app.yaml -n argocd 
+kubectl apply -f ../confs/argocd-app.yaml -n argocd 
+
+echo "----------------Get argocd admin password----------------"
+kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d; echo
