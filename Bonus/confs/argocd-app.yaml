@@ -1,12 +1,12 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: mon-application
+  name: will-app
   namespace: argocd
 spec:
   project: default
   source:
-    repoURL: 'https://github.com/AmDrouin/Supra_Inception_nda-cunh'
+    repoURL: 'http://gitlab.gitlab.svc.cluster.local/root/iot-app.git'
     targetRevision: HEAD
     path: .
   destination:

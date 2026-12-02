@@ -62,3 +62,15 @@ kubectl apply -f ../confs/argocd-app.yaml -n argocd
 echo "----------------Get argocd admin password----------------"
 kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d; echo
 EOF
+
+echo "----------------Gitlab init repo----------------"
+TMP_DIR=$(mktemp -d)
+cp ../confs/will-app.yaml "$TMP_DIR/"
+
+git -C "$TMP_DIR" init -b main
+git -C "$TMP_DIR" add will-app.yaml
+git -C "$TMP_DIR" -c user.name="root" -c user.email="root@example.com" commit -m "init"
+git -C "$TMP_DIR" push -f "http://root:adrouinPWD@gitlab.127.0.0.1.nip.io/root/iot-app.git" main
+
+rm -rf "$TMP_DIR"
+kubectl exec -n gitlab deploy/gitlab -- gitlab-rails runner "Project.find_by_full_path('root/iot-app').update!(visibility_level: Gitlab::VisibilityLevel::PUBLIC)"
