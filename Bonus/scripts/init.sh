@@ -1,8 +1,9 @@
 #!/bin/bash
+set -e
 
 sudo apt-get update
 echo "----------------Installation Docker------------"
-sudo apt-get install -y docker 
+sudo apt-get install -y docker.io
 
 echo "----------------Lancement Docker et add user group------------"
 sudo systemctl reset-failed docker.service 2>/dev/null || true
@@ -15,17 +16,17 @@ sudo usermod -aG docker "$USER"
 echo "----------------Installation kubectl------------"
 curl -LO "https://dl.k8s.io/release/$(curl -Ls https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
 chmod +x kubectl
-mkdir -p /usr/local/bin
+sudo mkdir -p /usr/local/bin
 sudo mv kubectl /usr/local/bin/
 
 echo "----------------Installation k3d------------"
 curl -s https://raw.githubusercontent.com/k3d-io/k3d/main/install.sh | bash
 
-
-
+echo "----------------Ajout /etc/hosts local------------"
+grep -q "gitlab.127.0.0.1.nip.io" /etc/hosts || echo "127.0.0.1 gitlab.127.0.0.1.nip.io" | sudo tee -a /etc/hosts > /dev/null
 
 echo "----------------Creation cluster, namespaces et ArgoCD---------"
-sudo -u "$USER" bash << 'EOF'
+sg docker -c 'bash -s' << 'EOF'
 set -e
 
 echo "----------------Creation cluster----------------"
@@ -48,12 +49,15 @@ kubectl patch svc argocd-server -n argocd -p '{"spec":{"type":"NodePort","ports"
 echo "----------------Installation GitLab----------------"
 kubectl create secret generic gitlab-root-pw -n gitlab --from-literal=password='adrouinPWD'
 kubectl apply -f ../confs/gitlab.yaml
-until curl -sf http://gitlab.127.0.0.1.nip.io/users/sign_in > /dev/null; do
-    sleep 10
+
+echo "Attente du demarrage de GitLab (3 a 6 min)..."
+until [ "$(curl -s -o /dev/null -w '%{http_code}' http://gitlab.127.0.0.1.nip.io/users/sign_in)" = "200" ]; do
+    echo "GitLab pas encore pret, nouvelle tentative dans 15s..."
+    sleep 15
 done
 
 echo "----------------Deployment argocd----------------"
-kubectl apply -f ../confs/argocd-app.yaml -n argocd 
+kubectl apply -f ../confs/argocd-app.yaml -n argocd
 
 echo "----------------Get argocd admin password----------------"
 kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d; echo
