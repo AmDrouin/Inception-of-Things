@@ -22,9 +22,8 @@ spec:
             requests:
               memory: "2Gi"
               cpu: "500m"
-          volumeMounts:
-            - name: dshm
-              mountPath: /dev/shm
+            limits:
+              memory: "4Gi"
           env:
             - name: GITLAB_ROOT_PASSWORD
               valueFrom:
@@ -36,34 +35,14 @@ spec:
                 external_url 'http://gitlab.127.0.0.1.nip.io'
                 puma['worker_processes'] = 0
                 puma['min_threads'] = 1
-                puma['max_threads'] = 2
-                sidekiq['concurrency'] = 2
-                postgresql['shared_buffers'] = "128MB"
-                postgresql['max_worker_processes'] = 2
-                gitaly['configuration'] = {
-                  concurrency: [
-                    { rpc: "/gitaly.SmartHTTPService/PostReceivePack", max_per_repo: 1 },
-                    { rpc: "/gitaly.SSHService/SSHUploadPack", max_per_repo: 1 }
-                  ]
-                }
-                gitlab_rails['env'] = {
-                  'MALLOC_CONF' => 'dirty_decay_ms:1000,muzzy_decay_ms:1000'
-                }
+                puma['max_threads'] = 4
+                sidekiq['max_concurrency'] = 5
                 prometheus_monitoring['enable'] = false
                 alertmanager['enable'] = false
                 node_exporter['enable'] = false
                 redis_exporter['enable'] = false
                 postgres_exporter['enable'] = false
                 gitlab_exporter['enable'] = false
-                grafana['enable'] = false
-                gitlab_kas['enable'] = false
-                registry['enable'] = false
-                gitlab_pages['enable'] = false
-      volumes:
-        - name: dshm
-          emptyDir:
-            medium: Memory
-            sizeLimit: 512Mi
 ---
 apiVersion: v1
 kind: Service
