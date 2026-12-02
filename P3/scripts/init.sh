@@ -1,6 +1,7 @@
 #!/bin/bash
-sudo apt-get update
+set -e
 
+sudo apt-get update
 echo "----------------Installation Docker------------"
 sudo apt-get install -y docker 
 
@@ -8,7 +9,7 @@ echo "----------------Lancement Docker et add user group------------"
 sudo systemctl reset-failed docker.service 2>/dev/null || true
 sudo systemctl enable --now docker.socket docker.service
 until sudo docker info >/dev/null 2>&1; do
-sleep 1
+    sleep 1
 done
 sudo usermod -aG docker "$USER"
 
@@ -42,8 +43,8 @@ echo "----------------Port Mapping argocd----------------"
 kubectl patch svc argocd-server -n argocd -p '{"spec":{"type":"NodePort","ports":[{"name":"https","port":443,"targetPort":8080,"nodePort":30080}]}}'
 
 echo "----------------Deployment argocd----------------"
-kubectl apply -f ./confs/argocd-app.yaml -n argocd 
 kubectl apply -f ../confs/argocd-app.yaml -n argocd 
 
 echo "----------------Get argocd admin password----------------"
 kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d; echo
+EOF
